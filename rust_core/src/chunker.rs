@@ -18,7 +18,7 @@ use crate::DocumentChunk;
 pub struct ChunkConfig {
     /// Upper bound on the length of any chunk's `text`.
     pub max_chars: usize,
-    /// Overlap parameter of
+    /// Characters shared by consecutive pieces of one oversized section.
     pub overlap: usize,
 }
 
@@ -42,14 +42,14 @@ impl ChunkConfig {
 ///
 /// `file_path` is copied into every chunk. `text` is the full file content.
 ///
-/// Requirements C1 to C11:
+/// Requirements C1 to C11.
 pub fn chunk_document(file_path: &str, text: &str, cfg: &ChunkConfig) -> Vec<DocumentChunk> {
     todo!("chunk_document")
 }
 
 /// Read and chunk many files.
 ///
-/// Requirements F1 to F4: Runs with the GIL
+/// Requirements F1 to F4. Runs with the GIL
 /// released (see `chunk_directory` in `lib.rs`).
 pub fn chunk_files(paths: &[PathBuf], cfg: &ChunkConfig) -> Vec<DocumentChunk> {
     todo!("chunk_files")

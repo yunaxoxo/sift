@@ -20,7 +20,7 @@ const ROWS: Row[] = [
   { keys: ["?"], text: "Toggle this reference" },
 ];
 
-// filters, typed in the search box: they narrow which passages are ranked and never change a score.
+// Field filters, typed in the search box: they narrow which passages are ranked and never change a score.
 const FILTERS: [string, string][] = [
   ["path:os/", "Only files whose path starts with this"],
   ["tag:ml", "Only notes with this tag"],
@@ -30,7 +30,7 @@ const FILTERS: [string, string][] = [
 ];
 
 interface Props {
-  /** The server parses filters; without it the sheet says nothing about them. */
+  /** The server parses field filters; without it the sheet says nothing about them. */
   filters: boolean;
   /** False while the sheet is fading out. */
   visible: boolean;

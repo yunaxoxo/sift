@@ -23,7 +23,7 @@ export interface Status {
   examples: string[];
   /** Collection names from the registry; absent until the workspace store exists. */
   collections?: string[];
-  /** True once the server parses filters; until then the UI does not teach them. */
+  /** True once the server parses field filters; until then the UI does not teach them. */
   filters?: boolean;
 }
 
@@ -36,7 +36,7 @@ export interface TermContribution {
   contribution: number;
 }
 
-/** Why a hit ranked where it did: the payload, sent with `explain=1`. */
+/** Why a hit ranked where it did: the provenance payload, sent with `explain=1`. */
 export interface Provenance {
   lexical: { rank: number | null; score: number | null; terms: TermContribution[]; length_ratio: number };
   semantic: { rank: number | null; cosine: number | null };

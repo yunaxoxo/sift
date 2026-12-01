@@ -4,7 +4,7 @@ const STOP = new Set(
   "a an the and or of to in on at for with is are was were be been it its this that these those as by from how what when why which who do does did not no vs can into than then so if".split(" "),
 );
 
-/** A filter token (`path:os/`, `-tag:"to do"`): it narrows the candidates and is never a word to highlight. */
+/** A field-filter token (`path:os/`, `-tag:"to do"`): it narrows the candidates and is never a word to highlight. */
 const FILTER = /(?<!\S)-?(?:tag|path|heading|lang):(?:"(?:[^"\\]|\\.)*"?|[^\s"]+)/giu;
 
 export function queryTerms(query: string): string[] {

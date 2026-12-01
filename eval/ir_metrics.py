@@ -1,7 +1,6 @@
 """Retrieval-quality metrics used by ``eval/benchmark.py``.
 
-Every function body that computes a metric is yours to write. Definitions,
-input domains and error conditions: the specification
+Every function body that computes a metric is yours to write.
 
 ``ranked``
     Document identifiers (file names), best first.

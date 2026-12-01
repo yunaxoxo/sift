@@ -1,7 +1,7 @@
 """Contract tests for the hand-written math in ``sift/ranking.py``.
 
 Each test skips itself while the function it exercises still raises
-``NotImplementedError``. The specification is the specification.
+``NotImplementedError``.
 """
 
 from __future__ import annotations

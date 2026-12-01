@@ -1,15 +1,8 @@
 """Ranking functions. Every function body in this file is yours to write.
 
 The search pipeline (``sift/search.py``) calls these three functions; nothing
-else needs to change when a body is filled in.
-
-==========================  ====================================================
-function                    specification
-==========================  ====================================================
-``compute_bm25``            the specification
-``cosine_similarity``       the specification
-``reciprocal_rank_fusion``  the specification
-==========================  ====================================================
+else needs to change when a body is filled in: ``compute_bm25``,
+``cosine_similarity`` and ``reciprocal_rank_fusion``.
 """
 
 from __future__ import annotations

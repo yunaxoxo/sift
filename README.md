@@ -4,8 +4,8 @@
 
 sift indexes your own Markdown notes, technical docs and project repositories, and answers with Okapi BM25 and dense
 embeddings on ONNX Runtime, merged by Reciprocal Rank Fusion over chunks cut by a Rust (PyO3) heading-aware chunker.
-It is designed to be used every day from the terminal and the browser and to explain every ranking it makes
-, and nothing leaves the machine.
+It is designed to be used every day from the terminal and the browser and to explain every ranking it makes, and
+nothing leaves the machine.
 
 ```
 index    Markdown corpus ─▶ Rust/PyO3 chunker ─▶ tokens + ONNX embeddings ─▶ SQLite
@@ -20,50 +20,20 @@ also what lets the UI say, in a searcher's words, how each result was found.
 
 ## Status
 
-The scaffolding is complete and green. Every core algorithm is a stub, written by hand against the specification in
-[the specification], which opens with a phase-by-phase build curriculum and a numbered **Build order**.
+Work in progress, built as a learning project: the retrieval algorithms are being written by hand.
 
-| Phase | Stub | Specification |
-|---|---|---|
-| 1 | `rust_core/src/walker.rs`, `chunker.rs` | |
-| 2 | `sift/ranking.py`: `compute_bm25` | |
-| 3 | `sift/ranking.py`: `cosine_similarity` | |
-| 4 | `sift/ranking.py`: `reciprocal_rank_fusion` | |
-| 5 | `eval/ir_metrics.py`, `sift/telemetry.py`: `percentile` | |
-| D.1 to D.10 | workspace sync, `sift q`, field filters, provenance; Git scope, `sift rank`, `sift mcp`; context packer, stale notes, adaptive cascade (specified; no stubs yet) | |
+| Part | State |
+|---|---|
+| Scaffold: storage, search pipeline, CLI, local API, tests, CI | complete |
+| Reader UI | complete |
+| Rust walker and Markdown chunker | in progress |
+| Okapi BM25, cosine similarity, Reciprocal Rank Fusion | in progress |
+| Evaluation metrics and latency percentiles | in progress |
+| Daily-driver layer and integrations (below) | planned |
 
-Until the stubs are written, the UI answers from a bundled sample (`sift/ui/preview.json`) and says "Sample data".
-
-The reader UI is finished and frozen. It reads optional fields and shows each one only when the server sends it, so
-every stub you finish makes something new appear. Nothing is invented while a field is missing.
-
-### Feature ledger
-
-Everything the design asks for, split into what is built and what is yours to write. The order to build the
-engine in is the **Build order**.
-
-| Feature | UI (built, frozen) | Engine (yours) |
-|---|---|---|
-| Hybrid ranking, with rank movement said in words | done | `ranking.py` stubs, |
-| Where each ranker put a result, fusion lift, per-word BM25 share | done; shows when a hit has `provenance` | , including a `bm25_term_contributions` stub to add |
-| Highlighted matched word forms | done; shows when a hit has `match_spans` | E.2 |
-| Field filters `path:` `tag:` `heading:` `lang:` | done; the `?` sheet teaches them when `filters` is true | |
-| Collections | done; a choice appears for two or more `collections` | |
-| Stale-documentation notice | done; shows when a hit has `stale` | |
-| Adaptive cascade: words alone, or meaning too | done; shows when the response has `cascade` | |
-| Source-file hits | done; shows when a hit has `code` | E.4 (optional) |
-| Note beside the results on wide screens | done | none |
-| Benchmarks and stage timings | done | `ir_metrics.py` and `percentile` stubs, |
-| Walker and Markdown chunker | n/a | `walker.rs`, `chunker.rs`, |
-| Workspace store, incremental sync, file watcher | n/a | |
-| `sift q`, `sift rank`, `sift mcp`, Git scope | n/a | |
-| `--budget N` context packer | n/a | |
-| Rust scoring kernel (`scoring.rs`) | n/a | E.3 |
-
-Dropped from the original design, and why: split code-execution
-panels (the UI is read-only under a strict CSP); the mmap binary index (the store is SQLite, ); the WASM build for
-kuro (the engine is Python, PyO3 and SQLite); and git-blame and recency score boosting (it would break 's
-reconstruction rule and 's "a scope never changes a score"; Git scope in is the form that fits).
+Until the algorithms land, the UI answers from a bundled sample (`sift/ui/preview.json`) and says "Sample data". The
+reader already understands the richer fields the daily-driver layer will send, and shows each one only when the server
+sends it; nothing is invented while a field is missing.
 
 ## Quick start
 
@@ -71,7 +41,7 @@ reconstruction rule and 's "a scope never changes a score"; Git scope in is the 
 uv venv --python 3.13 .venv && source .venv/bin/activate
 uv pip install -e '.[dev,onnx]'     # maturin builds the Rust extension
 export SIFT_EMBEDDER=onnx
-pytest -ra                          # each skip names the stub it waits for
+pytest -ra                          # each skip names the piece it waits for
 ```
 
 After editing Rust: `maturin develop --release`. The scaffold is healthy when these pass, stubs and all:
@@ -82,7 +52,7 @@ pytest --collect-only -q            # every test module imports
 (cd web && npm ci && npm run build) # strict TypeScript, then the production UI
 ```
 
-Once the stubs are written:
+Once the algorithms are written:
 
 ```bash
 sift index sample_docs
@@ -94,8 +64,7 @@ python eval/benchmark.py            # add --embedder hash --check for the determ
 
 ## Daily driver
 
-Four capabilities, specified in the guide and built after the core phases, turn the engine into a tool
-you use on your real notes. None of them uses a language model.
+Four planned capabilities, built after the core algorithms, turn the engine into a tool you use on your real notes. None of them uses a language model.
 
 - **Workspaces and live sync.** Named collections (`notes`, `docs`, `projects`) in an XDG store
   (`~/.local/share/sift/index/`, `~/.cache/sift/embeddings/`), `.gitignore` and `.siftignore` honoured, SHA-256
@@ -110,7 +79,7 @@ you use on your real notes. None of them uses a language model.
 
 ## Terminal, Neovim and agent integration
 
-Specified in , to be built after the daily-driver layer. Every piece is read-only and local.
+Planned, after the daily-driver layer. Every piece is read-only and local.
 
 **fzf.** Pick a hit with a live preview; `enter` opens your editor on the line.
 
@@ -158,12 +127,12 @@ MCP client in its JSON configuration:
 
 | Path | Holds |
 |---|---|
-| `rust_core/` | The PyO3 crate, imported as `sift._rust_core`. `lib.rs` is the finished Python boundary; `walker.rs` and `chunker.rs` are yours. |
+| `rust_core/` | The PyO3 crate, imported as `sift._rust_core`. `lib.rs` is the finished Python boundary; `walker.rs` and `chunker.rs` are being written. |
 | `sift/` | `ranking.py` (BM25, cosine, RRF), `tokenizer.py`, `embeddings.py`, `db.py`, `search.py` (pipeline and stage timing), `telemetry.py`, `cli.py`. |
 | `sift/ui/` | `server.py`, the standard-library JSON server; `static/`, the built UI; `preview.json`, the sample data. |
-| `eval/` | `benchmark.py` (the harness), `ir_metrics.py` (metrics, yours), `queries.json` (graded queries). |
+| `eval/` | `benchmark.py` (the harness), `ir_metrics.py` (metrics), `queries.json` (graded queries). |
 | `web/` | The reader UI: React and TypeScript, built into `sift/ui/static/`. The build is checked in, so running it needs no Node. |
-| `tests/` | Contract tests. A test whose stub still raises skips itself. |
+| `tests/` | Contract tests. A test whose code is not written yet skips itself. |
 | `sample_docs/` | Twelve notes: databases, machine learning, networking, operating systems. |
 
 ## Local API
@@ -202,15 +171,15 @@ JetBrains Mono for measurements, all bundled, so the page makes no network reque
   `Shift+J` `Shift+K` step through results, `Esc` leaves the box or closes the note (twice clears the search), and `?`
   opens the shortcuts.
 - **Benchmarks.** Recall@3, MRR, NDCG@5 and p50 / p95 latency per mode.
-- **Ready for the daily-driver backend.** A Collection choice when the server reports two or more,
-  filter syntax (`path:`, `tag:`, `heading:`, `lang:`) in the `?` sheet once the server reports `filters`, where each
-  ranker put a result when hits carry `provenance` (the detail in the reader's Scores), and highlights for matched word forms when they carry `match_spans`. Two more
-  are read when sent: a note whose named code changed after it is marked "The code it names changed after this
-  note", and Timing says whether words alone answered or meaning was run too. A hit from a source file is titled by its symbol and read as numbered code. None appears until the server sends it.
+- **Ready for the daily-driver backend.** A Collection choice when the server reports two or more collections, filter
+  syntax (`path:`, `tag:`, `heading:`, `lang:`) in the `?` sheet once the server parses filters, where each ranker put
+  a result and how fusion moved it, highlighted word forms, a notice on notes whose named code changed after them,
+  whether words alone answered a query, and source-file hits read as numbered code. Each appears only when the server
+  sends it.
 
 To change it: `cd web && npm run dev` (proxies `/api` to a running `sift ui`), then `npm run build`.
 
 ## Benchmark
 
 `python eval/benchmark.py` reports Recall@3, MRR, NDCG@5 and p50 / p95 latency for the three modes on 12 notes and 20
-queries. Record your own numbers here once the stubs are written, with hardware, model and chunker settings.
+queries. Numbers will be recorded here once the algorithms land, with hardware, model and chunker settings.

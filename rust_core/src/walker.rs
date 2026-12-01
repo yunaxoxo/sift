@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 /// `extensions` is non-empty and every entry is lowercase ASCII without a
 /// leading dot.
 ///
-/// Requirements W1 to W7: Runs with the GIL
+/// Requirements W1 to W7. Runs with the GIL
 /// released; it must not touch any Python object.
 pub fn walk_files(root: &Path, extensions: &[String]) -> io::Result<Vec<PathBuf>> {
     todo!("walk_files")

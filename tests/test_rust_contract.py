@@ -1,8 +1,8 @@
 """Contract tests for the Rust extension ``sift._rust_core``.
 
 These go through the real FFI boundary, so they check your algorithms *and* the
-PyO3 conversions at once. Contract ids (W1.., C1.., F1..) are those of
-the specification
+PyO3 conversions at once. Contract ids (W1.., C1.., F1..) name the
+requirements of the walker and the chunker.
 
 * ``TestPyO3Surface`` passes on the untouched scaffold (it tests ``lib.rs``).
 * Everything else skips itself until the matching ``todo!()`` is gone.

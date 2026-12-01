@@ -43,7 +43,7 @@ async function withFallback<T>(live: () => Promise<T>, fixture: () => Promise<T>
 export const api = {
   status: () => withFallback(() => getJson<Status>("api/status"), fallbackStatus),
 
-  // `explain=1` asks for provenance; `c` limits the search to one collection. Today's server ignores both.
+  // `explain=1` asks for ranking provenance; `c` limits the search to one collection. Today's server ignores both.
   search: (query: string, mode: Mode, k: number, collection: string | null, signal?: AbortSignal) =>
     withFallback(
       () => getJson<SearchResult>(`api/search?${new URLSearchParams({ q: query, mode, k: String(k), explain: "1", ...(collection ? { c: collection } : {}) })}`, signal),

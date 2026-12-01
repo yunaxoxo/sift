@@ -109,7 +109,7 @@ export const staleShort = "The code it names changed after this note.";
 export const staleLong = ({ symbol, code_path, code_changed, doc_changed }: Stale) =>
   `${symbol} in ${code_path} changed on ${fmtDate(code_changed)}; this note last changed on ${fmtDate(doc_changed)}.`;
 
-/** detail for the reader's Scores: how far fusion moved the hit from each list, and each word's BM25 share. */
+/** Ranking detail for the reader's Scores: how far fusion moved the hit from each list, and each word's BM25 share. */
 function explained(p: Provenance, mode: Mode): string[] {
   const shift = (n: number | null, list: string) =>
     n == null ? null : n === 0 ? `level with its ${list} rank` : `${Math.abs(n)} ${n > 0 ? "up" : "down"} from its ${list} rank`;
