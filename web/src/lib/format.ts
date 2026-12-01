@@ -13,6 +13,12 @@ export const fmtRrf = (n: number | null | undefined) => (n == null ? "—" : f4.
 export const fmtMetric = (n: number | null | undefined) => (n == null ? "—" : f3.format(n));
 export const fmtMs = (n: number | null | undefined) =>
   n == null ? "—" : `${n >= 100 ? int.format(Math.round(n)) : n >= 1 ? f1.format(n) : f2.format(n)}\u00a0ms`;
+export const fmtRatio = (n: number) => `${f1.format(n)}×`;
+export const fmtDate = (iso: string) => {
+  const d = new Date(iso);
+  // A date the server got wrong is shown as sent, never as "Invalid Date".
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+};
 export const pad2 = (n: number) => String(n).padStart(2, "0");
 export const lineSpan = (start: number, end: number) => (end > start ? `Lines ${start}–${end}` : `Line ${start}`);
 

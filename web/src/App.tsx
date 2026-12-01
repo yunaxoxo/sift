@@ -15,6 +15,8 @@ const MODES: Mode[] = ["hybrid", "semantic", "lexical"];
 const KS: TopK[] = [3, 5, 10];
 // Retrieval always asks for a pool this large; Show and the Source filter then work on it instantly.
 const POOL = 50;
+// Wide enough for the list and a note side by side; keep in step with the docked rules in index.css.
+const DOCK_QUERY = "(min-width: 1400px)";
 const CLOSE_MS = 180; // keep in step with --dur-sheet in index.css
 
 function readUrl() {
@@ -51,6 +53,14 @@ export function App() {
   const [active, setActive] = useState(0);
   const [reading, setReading] = useState<Hit | null>(null);
   const [readerVisible, setReaderVisible] = useState(false);
+  // On a wide screen the note sits beside the list instead of over it, and the list stays live.
+  const [docked, setDocked] = useState(() => window.matchMedia(DOCK_QUERY).matches);
+  useEffect(() => {
+    const q = window.matchMedia(DOCK_QUERY);
+    const on = () => setDocked(q.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
   const [help, setHelp] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -281,7 +291,8 @@ export function App() {
           event.preventDefault();
           close();
         }
-        return;
+        // Docked, the list is still in reach: the arrow keys go on to the next block, and Enter and the rest stay quiet.
+        if (!docked || !event.key.startsWith("Arrow") || target?.closest(".reader")) return;
       }
       // Esc is gentle with a half-remembered phrase: the first leaves the search box and keeps the query
       // and its results; pressed again straight away, it clears the search and puts you back in the box.
@@ -312,6 +323,11 @@ export function App() {
         const next = Math.max(0, Math.min(hits.length - 1, active + (event.key === "ArrowDown" ? 1 : -1)));
         setActive(next);
         const h = hits[next];
+        // Docked and reading: the note follows the row you move to.
+        if (h && reading && h.chunk_id !== reading.chunk_id) {
+          setReading(h);
+          opener.current = list.current?.querySelectorAll<HTMLElement>("button.title")[next] ?? opener.current;
+        }
         if (h && pool) {
           const why = evidence(h, queryTerms(pool.query), pool.mode, pool.query, hits);
           setMoved(`Result ${next + 1} of ${hits.length}: ${sectionOf(h.heading_context).title || h.file_path.split("/").at(-1)}${why ? `. ${why}` : ""}`);
@@ -329,7 +345,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [reading, close, view, hits, pool, active, open, text, query, help, helpVisible, closeHelp, toggleHelp]);
+  }, [reading, docked, close, view, hits, pool, active, open, text, query, help, helpVisible, closeHelp, toggleHelp]);
 
   const clear = () => {
     setText("");
@@ -353,7 +369,7 @@ export function App() {
       <a className="skip" href="#main">
         Skip to results
       </a>
-      <div className="workspace" inert={reading !== null}>
+      <div className="workspace" inert={reading !== null && !docked} data-docked={(reading !== null && docked) || undefined}>
         <Topbar corpus={status?.corpus ?? null} view={view} onView={setView} source={source} onHelp={toggleHelp} helpOpen={help && helpVisible} collection={collection} />
         <main id="main" tabIndex={-1}>
           <p className="visually-hidden" role="status">
@@ -393,6 +409,7 @@ export function App() {
               miss={searchSource === "fixture" && (!query || !!pool?.preview_miss)}
               onClear={clear}
               timings={result?.timings_ms ?? null}
+              cascade={result?.cascade ?? null}
               fixture={searchSource === "fixture"}
               hasResults={hits.length > 0}
               indexRun={status?.index_run ?? null}
@@ -433,7 +450,7 @@ export function App() {
         </footer>
       </div>
       {help && <Keymap filters={status?.filters === true} visible={helpVisible} onClose={closeHelp} />}
-      {reading && <Reader hit={reading} mode={result?.mode ?? mode} was={baselineRanks ? (baselineRanks.get(reading.chunk_id) ?? "new") : null} found={evidence(reading, terms, result?.mode ?? mode, pool?.query ?? query, hits)} position={{ at: hits.findIndex((h) => h.chunk_id === reading.chunk_id), of: hits.length }} onStep={step} terms={terms} visible={readerVisible} onClose={close} />}
+      {reading && <Reader hit={reading} mode={result?.mode ?? mode} was={baselineRanks ? (baselineRanks.get(reading.chunk_id) ?? "new") : null} found={evidence(reading, terms, result?.mode ?? mode, pool?.query ?? query, hits)} position={{ at: hits.findIndex((h) => h.chunk_id === reading.chunk_id), of: hits.length }} onStep={step} terms={terms} visible={readerVisible} docked={docked} onClose={close} />}
     </div>
   );
 }

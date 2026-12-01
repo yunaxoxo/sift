@@ -10,7 +10,7 @@ interface Row {
 
 const ROWS: Row[] = [
   { keys: ["/"], text: "Go to the search box" },
-  { keys: ["↑", "↓"], either: true, text: "Move through search results" },
+  { keys: ["↑", "↓"], either: true, text: "Move through search results; on a wide screen the open note follows" },
   { keys: ["Enter"], text: "Open the selected note" },
   { keys: ["J"], text: "Next highlighted match", note: "in an open note; wraps around" },
   { keys: ["K"], text: "Previous highlighted match", note: "in an open note; wraps around" },

@@ -53,6 +53,29 @@ export interface MatchSpan {
   text: string;
 }
 
+/** A note that names code which changed after the note did. Dates are ISO 8601. */
+export interface Stale {
+  symbol: string;
+  code_path: string;
+  code_changed: string;
+  doc_changed: string;
+}
+
+/** How the adaptive cascade answered: `lexical` stopped at words, `dense` also ran meaning. */
+export interface Cascade {
+  path: "lexical" | "dense";
+  /** Top-1 over top-2 BM25 score; null when there was no second result to compare with. */
+  ratio: number | null;
+  threshold: number;
+}
+
+/** A hit from a source file rather than a note. `kind` is the construct: "function", "struct", "class"... */
+export interface CodeInfo {
+  language: string;
+  symbol: string;
+  kind: string;
+}
+
 export interface Hit {
   rank: number;
   chunk_id: number;
@@ -70,6 +93,8 @@ export interface Hit {
   collection?: string;
   provenance?: Provenance;
   match_spans?: MatchSpan[];
+  stale?: Stale;
+  code?: CodeInfo;
 }
 
 export interface SearchResult {
@@ -79,6 +104,7 @@ export interface SearchResult {
   preview_miss?: boolean;
   hits: Hit[];
   timings_ms: Record<string, number>;
+  cascade?: Cascade;
 }
 
 export interface Summary {

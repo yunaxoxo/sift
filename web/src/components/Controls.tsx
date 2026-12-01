@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { fmtMs, MODE_ENGINE, MODE_LABEL } from "../lib/format";
+import { fmtMs, fmtRatio, MODE_ENGINE, MODE_LABEL } from "../lib/format";
 import { rovingKeys } from "../lib/roving";
-import type { IndexRun, Mode, TopK } from "../types";
+import type { Cascade, IndexRun, Mode, TopK } from "../types";
 
 const MODES: Mode[] = ["hybrid", "semantic", "lexical"];
 const KS: TopK[] = [3, 5, 10];
@@ -50,6 +50,8 @@ interface Props {
   onCollection: (name: string | null) => void;
   onClear: () => void;
   timings: Record<string, number> | null;
+  /** How the cascade answered; said only for Words + meaning, and only when the server reports it. */
+  cascade?: Cascade | null;
   indexRun: IndexRun | null;
   /** Answering from the bundled sample rather than a live index: only recorded searches return results. */
   fixture: boolean;
@@ -59,7 +61,7 @@ interface Props {
   miss: boolean;
 }
 
-export function Controls({ text, inputRef, onText, onSubmit, query, examples, onExample, mode, onMode, k, onK, sources, scope, onScope, collections, collection, onCollection, onClear, timings, indexRun, fixture, hasResults, miss }: Props) {
+export function Controls({ text, inputRef, onText, onSubmit, query, examples, onExample, mode, onMode, k, onK, sources, scope, onScope, collections, collection, onCollection, onClear, timings, cascade, indexRun, fixture, hasResults, miss }: Props) {
   // Per-query stages only. A stage that did not run in this mode shows "—", not a measured zero.
   const stages: { label: string; value: number | null | undefined }[] = [
     { label: "Whole search", value: timings?.total_ms },
@@ -294,6 +296,15 @@ export function Controls({ text, inputRef, onText, onSubmit, query, examples, on
             </div>
           ))}
         </dl>
+        {mode === "hybrid" && cascade && (
+          <p className="hint num">
+            {cascade.path === "lexical"
+              ? cascade.ratio == null
+                ? "Words alone answered: only one passage matched, so meaning was not run."
+                : `Words alone answered: the first result led the second by ${fmtRatio(cascade.ratio)}, past the ${fmtRatio(cascade.threshold)} needed, so meaning was not run.`
+              : `Words were not decisive${cascade.ratio == null ? "" : ` (${fmtRatio(cascade.ratio)} against ${fmtRatio(cascade.threshold)})`}, so meaning was run too.`}
+          </p>
+        )}
         {indexRun?.chunk_ms != null && (
           <p className="hint">
             Indexing walked and chunked the files in <Ms value={indexRun.chunk_ms} />.

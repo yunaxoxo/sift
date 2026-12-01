@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, type RefObject } from "react";
-import { fmtBm25, fmtInt, fmtRrf, fmtSemantic, lineSpan, MODE_LABEL, pad2 } from "../lib/format";
+import { fmtBm25, fmtDate, fmtInt, fmtRrf, fmtSemantic, lineSpan, MODE_LABEL, pad2 } from "../lib/format";
 import { markClass, phraseIn, proseOf, sectionOf, snippet, splitMatches, termsIn } from "../lib/text";
-import type { Hit, Mode, Provenance, SearchResult } from "../types";
+import type { Hit, Mode, Provenance, SearchResult, Stale } from "../types";
 
 interface Props {
   result: SearchResult | null;
@@ -37,10 +37,13 @@ const asTyped = (term: string, query: string) => query.match(new RegExp(term.rep
  * that is unusual. Words it lacks are not listed: the check is whole-word, and the word ranker also
  * matches other forms of a word.
  */
+/** What a row can show of a hit, for checking claims against it: a code passage shows all of its text. */
+const shown = (h: Hit) => (h.code ? `${h.code.symbol}\n${h.text}` : `${h.heading_context}\n${proseOf(h.text)}`);
+
 export function evidence(hit: Hit, terms: string[], mode: Mode, query: string, siblings: Hit[] = []): string | null {
   // Claims are checked against what the row can show: the prose its excerpt is cut from, and its headings.
-  const prose = proseOf(hit.text);
-  const { title, parents } = sectionOf(hit.heading_context);
+  const prose = hit.code ? hit.text : proseOf(hit.text);
+  const { title, parents } = hit.code ? { title: hit.code.symbol, parents: [] } : sectionOf(hit.heading_context);
   const headings = [...parents, title].filter(Boolean);
   const visible = `${headings.join("\n")}\n${prose}`;
   const typed = (ts: string[]) => ts.map((t) => asTyped(t, query));
@@ -72,13 +75,13 @@ export function evidence(hit: Hit, terms: string[], mode: Mode, query: string, s
   // What this passage has that the others shown do not.
   const only =
     siblings.length > 1
-      ? has.filter((t) => siblings.filter((h) => termsIn(`${h.heading_context}\n${proseOf(h.text)}`, [t]).length > 0).length === 1).slice(0, 2)
+      ? has.filter((t) => siblings.filter((h) => termsIn(shown(h), [t]).length > 0).length === 1).slice(0, 2)
       : [];
   // A phrase only counts as distinctive when at most half the shown results share it.
   let phrase = phraseIn(visible, terms);
   if (phrase && siblings.length > 1) {
     const key = phrase.join(" ");
-    const sharing = siblings.filter((h) => phraseIn(`${h.heading_context}\n${proseOf(h.text)}`, terms)?.join(" ") === key).length;
+    const sharing = siblings.filter((h) => phraseIn(shown(h), terms)?.join(" ") === key).length;
     if (sharing > siblings.length / 2) phrase = null;
   }
   const distinct = only.length ? `only result with ${typed(only).join(" and ")}` : phrase ? `“${typed(phrase).join(" ")}” together` : null;
@@ -100,6 +103,11 @@ export function evidence(hit: Hit, terms: string[], mode: Mode, query: string, s
 /** Where each ranker put the hit, in the searcher's words: "#3 by words · #1 by meaning". */
 export const byRanker = (hit: Hit) =>
   [hit.lexical_rank != null && `#${hit.lexical_rank} by words`, hit.semantic_rank != null && `#${hit.semantic_rank} by meaning`].filter(Boolean).join(" · ");
+
+/** What a stale note says: short in the list, exact in the reader. Only what the hit's `stale` field states. */
+export const staleShort = "The code it names changed after this note.";
+export const staleLong = ({ symbol, code_path, code_changed, doc_changed }: Stale) =>
+  `${symbol} in ${code_path} changed on ${fmtDate(code_changed)}; this note last changed on ${fmtDate(doc_changed)}.`;
 
 /** detail for the reader's Scores: how far fusion moved the hit from each list, and each word's BM25 share. */
 function explained(p: Provenance, mode: Mode): string[] {
@@ -167,8 +175,24 @@ function Samples({ examples, onExample }: { examples: string[]; onExample: (quer
 }
 
 /** A few plain lines around the first of the searcher's words; tables and code are left to the reader. */
+/** The first few lines of a code passage, led by the first line that holds a searched word. */
+function codeLines(text: string, terms: string[]): string[] {
+  const lines = text.split("\n").filter((l) => l.trim());
+  const at = Math.max(0, lines.findIndex((l) => splitMatches(l, terms).some((p) => p.hit)));
+  return lines.slice(at, at + 3);
+}
+
 const Excerpt = memo(function Excerpt({ hit, terms }: { hit: Hit; terms: string[] }) {
   const text = useMemo(() => snippet(hit.text, terms), [hit.text, terms]);
+  if (hit.code) {
+    return (
+      <pre className="excerpt code-excerpt" translate="no">
+        {codeLines(hit.text, terms).map((line, i) => (
+          <span key={i}>{splitMatches(line, terms).map((part, j) => (part.hit ? <mark key={j} className={markClass(part)}>{part.text}</mark> : part.text))}{"\n"}</span>
+        ))}
+      </pre>
+    );
+  }
   if (text === null) {
     // A heading-only passage says nothing more than its title; a code or table passage gets a pointer.
     if (hit.text.split("\n").every((l) => !l.trim() || /^\s*#/.test(l))) return null;
@@ -295,7 +319,7 @@ export function Results({ result, query, loading, error, terms, activeIndex, onA
       )}
       <ol ref={listRef} className="results" key={result.query}>
         {result.hits.map((hit, index) => {
-          const { title } = sectionOf(hit.heading_context);
+          const title = hit.code?.symbol ?? sectionOf(hit.heading_context).title;
           const found = evidence(hit, terms, result.mode, result.query, result.hits);
           const active = index === activeIndex;
           return (
@@ -336,7 +360,7 @@ export function Results({ result, query, loading, error, terms, activeIndex, onA
                     </button>
                   </h3>
                   <span className="cue" aria-hidden="true">
-                    Open note
+                    {hit.code ? "Open file" : "Open note"}
                   </span>
                 </div>
                 {found && (
@@ -360,6 +384,7 @@ export function Results({ result, query, loading, error, terms, activeIndex, onA
                       ))}
                     </span>
                   )}
+                  {hit.code && <span>{hit.code.kind} · {hit.code.language}</span>}
                   <span>{lineSpan(hit.start_line, hit.end_line)}</span>
                 </p>
                 {hit.provenance && byRanker(hit) && (
@@ -367,6 +392,7 @@ export function Results({ result, query, loading, error, terms, activeIndex, onA
                     {byRanker(hit)}
                   </p>
                 )}
+                {hit.stale && !hit.code && <p className="where stale">{staleShort}</p>}
                 <Excerpt hit={hit} terms={terms} />
               </div>
             </li>

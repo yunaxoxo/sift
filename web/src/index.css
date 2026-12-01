@@ -1,4 +1,4 @@
-/* sift: archival paper. The interface is frozen: change a token here, never a value below.
+/* sift: archival paper. Change a token here, never a value below.
    A warm sheet, one hairline weight, serif for what you ask and read, monospace for measurements.
    No cards, no shadows, no coloured stripes, no pills. Light only.
 
@@ -393,6 +393,10 @@ main:focus-visible { outline: none; }
 }
 
 /* How the result was found, straight under the title: the searcher's words, in running-text ink. */
+.code-line { display: block; }
+.code-line .ln { display: inline-block; min-width: 4ch; margin-right: 16px; text-align: right; color: var(--muted); user-select: none; }
+.code-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; font: 400 0.8125rem/1.6 var(--mono); color: var(--prose); }
+.where.stale, .found.stale { font-family: var(--sans); color: var(--ink); }
 .found { margin-top: 4px; font: 400 0.875rem/1.5 var(--sans); color: var(--prose); text-wrap: pretty; }
 /* The plain total above the list: how many matched and how long it took. Engine detail lives under Timing. */
 .tally { margin-bottom: 20px; font: 400 0.8125rem/1.5 var(--sans); color: var(--meta); text-wrap: pretty; }
@@ -511,6 +515,14 @@ mark[data-current] { background: var(--mark-current); }
 .close .narrow { display: none; }
 .close:active { transform: scale(0.97); }
 .reader header .close { padding-left: 20px; font-size: 0.75rem; }
+
+/* Docked: the note beside the list. The workspace gives up the sheet's width; nothing dims. */
+@media (min-width: 1400px) {
+  .workspace[data-docked] { padding-right: min(46vw, 640px); }
+  .workspace[data-docked] .board { grid-template-columns: 240px minmax(0, 1fr); }
+  .reader-layer[data-docked] { pointer-events: none; }
+  .reader-layer[data-docked] .reader { pointer-events: auto; width: min(46vw, 640px); }
+}
 
 .reader-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 40px var(--pad) 96px; }
 /* The measure caps running text; code and tables may use the full sheet. */

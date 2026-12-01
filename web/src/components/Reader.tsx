@@ -3,9 +3,9 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { api } from "../api";
 import { lineSpan } from "../lib/format";
 import { parseMarkdown, renderBlock } from "../lib/markdown";
-import { sectionOf, type Terms } from "../lib/text";
+import { markClass, sectionOf, splitMatches, type Terms } from "../lib/text";
 import type { Hit, Mode } from "../types";
-import { Metrics } from "./Results";
+import { Metrics, staleLong } from "./Results";
 
 interface Props {
   hit: Hit;
@@ -22,12 +22,14 @@ interface Props {
   terms: string[];
   /** False while the panel is sliding out. */
   visible: boolean;
+  /** Beside the list, not over it: the page behind stays usable, so nothing here takes the focus or dims it. */
+  docked: boolean;
   onClose: () => void;
 }
 
 type Load = { state: "loading" } | { state: "ready"; text: string } | { state: "offline" };
 
-export function Reader({ hit, mode, was, found, position, onStep, terms, visible, onClose }: Props) {
+export function Reader({ hit, mode, was, found, position, onStep, terms, visible, docked, onClose }: Props) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const panel = useRef<HTMLElement>(null);
   const marked = useRef<HTMLDivElement | null>(null);
@@ -56,8 +58,8 @@ export function Reader({ hit, mode, was, found, position, onStep, terms, visible
   }, [hit.file_path]);
 
   useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
+    if (!docked) panel.current?.focus({ preventScroll: true });
+  }, [docked]);
 
   const { source, firstLine } = useMemo(
     () => (load.state === "ready" ? { source: load.text, firstLine: 1 } : { source: hit.text, firstLine: hit.start_line }),
@@ -67,6 +69,61 @@ export function Reader({ hit, mode, was, found, position, onStep, terms, visible
 
   // The matched section is the run of blocks that overlap the hit's line span.
   const content = useMemo(() => {
+    // Word forms the analyzer matched are marked too, but only in the lines they were found in.
+    const termsFor = (from: number, to: number): Terms => {
+      const forms = (hit.match_spans ?? []).filter((m) => to >= m.start_line && from <= m.end_line).map((m) => m.text.toLowerCase());
+      // A typed word that is also a matched form stays a typed word.
+      return forms.length ? Object.assign([...terms, ...forms], { forms: new Set(forms.filter((f) => !terms.includes(f))) }) : terms;
+    };
+    if (hit.code) {
+      // A source file is shown as written: numbered lines, no markdown. The matched lines sit in the same set-apart
+      // section a note's passage does, so stepping through matches and Scores work the same.
+      const lines = source.split(/\r?\n/);
+      // The newline that ends a file does not start another line.
+      if (lines.length > 1 && lines.at(-1) === "") lines.pop();
+      const piece = (from: number, to: number) => (
+        <pre key={`code-${from}`} className="code" translate="no">
+          <code>
+            {lines.slice(from - firstLine, to - firstLine + 1).map((line, i) => {
+              const n = from + i;
+              const t = termsFor(n, n);
+              return (
+                <span key={n} className="code-line">
+                  <span className="ln num" aria-hidden="true">{n}</span>
+                  {splitMatches(line, t).map((part, j) =>
+                    part.hit ? (
+                      <mark key={j} className={markClass(part)} data-form={t.forms?.has(part.text.toLowerCase()) || undefined}>{part.text}</mark>
+                    ) : (
+                      part.text
+                    ),
+                  )}
+                  {"\n"}
+                </span>
+              );
+            })}
+          </code>
+        </pre>
+      );
+      const last = firstLine + lines.length - 1;
+      const start = Math.max(firstLine, hit.start_line);
+      const end = Math.min(last, hit.end_line);
+      return [
+        start > firstLine && piece(firstLine, start - 1),
+        <div key="hit" className="section-hit" ref={marked}>
+          <p className="match-tag num">
+            Matched passage <span aria-hidden="true">·</span> {lineSpan(hit.start_line, hit.end_line)}
+          </p>
+          {found && <p className="found">{found}</p>}
+          <div ref={setSlot} />
+          {piece(start, end)}
+          <details className="scores" open={scoresOpen} onToggle={(e) => setScoresOpen(e.currentTarget.open)}>
+            <summary>Scores</summary>
+            <Metrics hit={hit} mode={mode} was={was} />
+          </details>
+        </div>,
+        end < last && piece(end + 1, last),
+      ];
+    }
     const blocks = parseMarkdown(source, firstLine);
     const out: ReactNode[] = [];
     let run: ReactNode[] = [];
@@ -80,6 +137,7 @@ export function Reader({ hit, mode, was, found, position, onStep, terms, visible
               Matched passage <span aria-hidden="true">·</span> {lineSpan(hit.start_line, hit.end_line)}
             </p>
           )}
+          {first && hit.stale && !hit.code && <p className="found stale">{staleLong(hit.stale)}</p>}
           {first && found && <p className="found">{found}</p>}
           {first && <div ref={setSlot} />}
           {run}
@@ -95,11 +153,7 @@ export function Reader({ hit, mode, was, found, position, onStep, terms, visible
       run = [];
     };
     blocks.forEach((block, i) => {
-      // Word forms the analyzer matched are marked too, but only in the lines they were found in.
-      const forms = (hit.match_spans ?? []).filter((m) => block.end >= m.start_line && block.start <= m.end_line).map((m) => m.text.toLowerCase());
-      // A typed word that is also a matched form stays a typed word.
-      const marked: Terms = forms.length ? Object.assign([...terms, ...forms], { forms: new Set(forms.filter((f) => !terms.includes(f))) }) : terms;
-      const node = <Fragment key={i}>{renderBlock(block, marked, 1)}</Fragment>;
+      const node = <Fragment key={i}>{renderBlock(block, termsFor(block.start, block.end), 1)}</Fragment>;
       if (block.end >= hit.start_line && block.start <= hit.end_line) run.push(node);
       else {
         flush();
@@ -175,16 +229,16 @@ export function Reader({ hit, mode, was, found, position, onStep, terms, visible
       </p>
     ) : null;
 
-  const { title } = sectionOf(hit.heading_context);
+  const title = hit.code?.symbol ?? sectionOf(hit.heading_context).title;
 
   return (
-    <div className="reader-layer" data-visible={visible || undefined}>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
+    <div className="reader-layer" data-visible={visible || undefined} data-docked={docked || undefined}>
+      {!docked && <div className="scrim" onClick={onClose} aria-hidden="true" />}
       <article
         ref={panel}
         className="reader"
-        role="dialog"
-        aria-modal="true"
+        role={docked ? "complementary" : "dialog"}
+        aria-modal={docked ? undefined : true}
         aria-label={title || hit.file_path}
         tabIndex={-1}
       >
