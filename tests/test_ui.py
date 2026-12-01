@@ -7,8 +7,10 @@ hand-written stubs; tests that need ranking skip themselves until it exists.
 
 from __future__ import annotations
 
+import http.client
 import json
 import re
+import sqlite3
 import threading
 import urllib.error
 import urllib.parse
@@ -16,11 +18,12 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from helpers import SAMPLE_DOCS
+from helpers import REPO_ROOT, SAMPLE_DOCS
 
 from sift import db
 from sift.embeddings import HashingEmbedder
 from sift.indexer import index_directory
+from sift.search import SearchResponse
 from sift.ui.server import Inspector, make_server
 
 
@@ -193,3 +196,43 @@ class TestDocument:
         example = get(f"{base}/api/status")[2]["examples"][0]
         _, _, body = get(f"{base}/api/search?{urllib.parse.urlencode({'q': example})}")
         assert body["hits"][0]["tokens"] > 0 and body["hits"][0]["embedding_norm"] > 0
+
+
+class TestSafety:
+    @pytest.mark.parametrize(
+        ("host", "status"),
+        [("evil.example:{port}", 403), ("127.0.0.1:{port}", 200), ("localhost:{port}", 200)],
+    )
+    def test_only_loopback_host_names_are_answered(self, serve, tmp_path, host, status):
+        base = serve(tmp_path / "missing.db")
+        port = int(base.rsplit(":", 1)[1])
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        conn.request("GET", "/api/status", headers={"Host": host.format(port=port)})
+        assert conn.getresponse().status == status
+        conn.close()
+
+    def test_the_server_connection_refuses_writes(self, indexed_db):
+        conn = Inspector(indexed_db)._connect()
+        assert conn is not None
+        with pytest.raises(sqlite3.OperationalError, match="readonly"):
+            conn.execute("DELETE FROM query_log")
+        conn.close()
+
+    def test_searches_from_the_ui_are_not_logged(self, serve, indexed_db, monkeypatch):
+        seen: dict = {}
+
+        def spy(conn, query, **kwargs):
+            seen.update(kwargs)
+            return SearchResponse(query=query, mode=kwargs["mode"], hits=[], timings={})
+
+        monkeypatch.setattr("sift.ui.server.search", spy)
+        base = serve(indexed_db)
+        status, _, _ = get(f"{base}/api/search?q=page&mode=lexical")
+        assert status == 200 and seen["log"] is False
+
+    def test_serves_a_file_from_the_live_index(self, serve, indexed_db, monkeypatch):
+        monkeypatch.chdir(REPO_ROOT)
+        base = serve(indexed_db)
+        query = urllib.parse.urlencode({"path": "sample_docs/os/virtual_memory.md"})
+        status, _, body = get(f"{base}/api/document?{query}")
+        assert status == 200 and body["source"] == "live"

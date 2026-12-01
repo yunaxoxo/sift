@@ -101,5 +101,9 @@ def chunk_directory(
     if chunker != "rust":
         raise SiftError(f"unknown chunker {chunker!r}; expected 'rust'")
     core = load_rust_core()
-    with rust_stub_guard():
-        return list(core.chunk_directory(str(root), list(extensions), max_chars, overlap))
+    try:
+        with rust_stub_guard():
+            return list(core.chunk_directory(str(root), list(extensions), max_chars, overlap))
+    except (ValueError, OverflowError) as exc:
+        # Bad chunk sizes (overlap >= max_chars, a negative size): a user error, not a crash.
+        raise SiftError(f"invalid chunk sizes: {exc}") from None

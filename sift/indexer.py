@@ -131,10 +131,10 @@ def index_directory(
     root = root.resolve()
 
     with timer.stage("total_ms"):
-        if rebuild:
-            with conn:
-                db.clear_index(conn)
-        _check_embedder_matches_index(conn, embedder)
+        # A rebuild replaces the old model on purpose, and its wipe happens in the
+        # final transaction below: if chunking or embedding fails, the old index stays.
+        if not rebuild:
+            _check_embedder_matches_index(conn, embedder)
 
         # --- stage 1: walk + chunk -------------------------------------
         with timer.stage("chunk_ms"):
@@ -151,7 +151,7 @@ def index_directory(
             by_file.setdefault(chunk.file_path, []).append(chunk)
 
         # --- diff against what is already indexed ----------------------
-        known = db.indexed_files_under(conn, str(root))
+        known = {} if rebuild else db.indexed_files_under(conn, str(root))
         hashes = {path: _file_hash(file_chunks) for path, file_chunks in by_file.items()}
         changed = [path for path in by_file if known.get(path, (0, ""))[1] != hashes[path]]
         unchanged = len(by_file) - len(changed)
@@ -176,11 +176,13 @@ def index_directory(
 
         # --- stage 3: one transaction for all writes -------------------
         with timer.stage("db_write_ms"), conn:
-            db.delete_files(conn, removed_ids)
+            if rebuild:
+                db.clear_index(conn)
+            replaced_ids = [known[path][0] for path in changed if path in known]
+            db.delete_files(conn, removed_ids + replaced_ids)
             cursor = 0
             for path in changed:
                 file_chunks = by_file[path]
-                db.delete_file_by_path(conn, path)
                 file_id = db.insert_file(conn, path, hashes[path], len(file_chunks))
                 rows = []
                 for chunk in file_chunks:
@@ -199,7 +201,7 @@ def index_directory(
                     )
                     cursor += 1
                 db.insert_chunks(conn, rows)
-            if changed or removed_ids:
+            if rebuild or changed or removed_ids:
                 db.rebuild_term_stats(conn)
             if pending:
                 db.set_meta(conn, "embedder_kind", embedder.kind)

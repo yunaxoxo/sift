@@ -170,15 +170,21 @@ MCP client in its JSON configuration:
 
 `sift ui` serves a read-only JSON API from the page's own origin (`127.0.0.1:8765`; `--host`, `--port`). Responses are
 `no-store` under a strict Content-Security-Policy. A failure is `{"error": "<message>"}` with status 400 (bad
-parameter), 404, 422 (a `SiftError`) or 500. The TypeScript shapes are in `web/src/types.ts`.
+parameter), 403, 404, 422 (a `SiftError`) or 500. The TypeScript shapes are in `web/src/types.ts`.
+
+- **Read-only, really.** The server opens the index with SQLite's read-only mode, so it cannot write even by mistake,
+  and searches made in the browser are not logged.
+- **Loopback names only.** On the default host, a request whose `Host` header is not `127.0.0.1`, `localhost` or
+  `[::1]` with the server's port gets 403. That stops a web page from reaching your notes through DNS rebinding. With
+  `--host` set to another interface, any name is accepted and the server warns at start.
 
 | Endpoint | Returns |
 |---|---|
 | `GET /api/search?q=&mode=&k=` | `mode` is `hybrid`, `lexical` or `semantic`; `q` is 1 to 500 characters; `k` is 1 to 50 (default 5). `hits`, each with `rank`, `chunk_id`, `file_path`, `start_line`, `end_line`, `heading_context`, `text`, `score`, `lexical_score`, `lexical_rank`, `semantic_score` and `semantic_rank`; `timings_ms`; `source`. The UI also sends `explain=1` and `c`, which today's server ignores. |
 | `GET /api/document?path=` | `{path, text}` for a file the index already knows, at most 1 MB. Nothing else on disk is readable. |
-| `GET /api/benchmark` | `eval/results/latest.json`, or the bundled sample (`source: "preview"`). |
+| `GET /api/benchmark` | `eval/results/latest.json` in this repository (where `eval/benchmark.py` writes), or the bundled sample (`source: "preview"`). |
 | `GET /api/status` | `corpus`, `index_run`, `search_source` and `benchmark_source` (`live` or `preview`), `examples`, `rrf_k`, `version`. |
-| `GET /api/stats` | Index overview and p50 / p95 latency over the last 200 queries. |
+| `GET /api/stats` | Index overview and p50 / p95 latency over the last 200 queries made with `sift search` (browser searches are not logged). |
 
 ## Reader UI
 

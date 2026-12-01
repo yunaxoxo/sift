@@ -111,17 +111,36 @@ CREATE TABLE IF NOT EXISTS query_log (
 # ---------------------------------------------------------------------------
 
 
-def connect(db_path: Path, *, create: bool = False) -> sqlite3.Connection:
+def connect(db_path: Path, *, create: bool = False, read_only: bool = False) -> sqlite3.Connection:
     """Open the index database.
 
     ``create=True`` (used by ``sift index``) creates the file and schema when
     missing. ``create=False`` (``search`` / ``stats``) raises
     :class:`IndexNotFoundError` instead of silently creating an empty index.
+    ``read_only=True`` (``sift ui``) opens it so that SQLite refuses every write,
+    pragmas and schema creation included.
     """
     if not db_path.exists():
-        if not create:
+        if not create or read_only:
             raise IndexNotFoundError(f"no index at {db_path}. Build one first:  sift index <dir>")
         db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if read_only:
+        conn = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 5000")
+        found = conn.execute("PRAGMA user_version").fetchone()[0]
+        if found != SCHEMA_VERSION:
+            conn.close()
+            if found == 0:
+                raise IndexNotFoundError(
+                    f"{db_path} is not a sift index yet. Run:  sift index <dir>"
+                )
+            raise SiftError(
+                f"index schema is version {found} but this build expects {SCHEMA_VERSION}. "
+                "Delete the database file and re-run `sift index`."
+            )
+        return conn
 
     conn = sqlite3.connect(db_path)
     conn.row_factory = sqlite3.Row
@@ -214,11 +233,6 @@ def delete_files(conn: sqlite3.Connection, file_ids: Iterable[int]) -> None:
     conn.executemany("DELETE FROM files WHERE id = ?", [(file_id,) for file_id in file_ids])
 
 
-def delete_file_by_path(conn: sqlite3.Connection, path: str) -> None:
-    """Delete a file row; its chunks follow by ``ON DELETE CASCADE``."""
-    conn.execute("DELETE FROM files WHERE path = ?", (path,))
-
-
 def insert_file(conn: sqlite3.Connection, path: str, content_hash: str, n_chunks: int) -> int:
     """Record an indexed file and return its row id."""
     cursor = conn.execute(
@@ -272,6 +286,16 @@ def rebuild_term_stats(conn: sqlite3.Connection) -> int:
 # ---------------------------------------------------------------------------
 # Search reads
 # ---------------------------------------------------------------------------
+
+
+def has_chunks(conn: sqlite3.Connection) -> bool:
+    """True when the index holds at least one chunk. Reads one row, not the table."""
+    return conn.execute("SELECT 1 FROM chunks LIMIT 1").fetchone() is not None
+
+
+def file_path_known(conn: sqlite3.Connection, path: str) -> bool:
+    """True when ``path`` is exactly the path of an indexed file."""
+    return conn.execute("SELECT 1 FROM files WHERE path = ?", (path,)).fetchone() is not None
 
 
 def corpus_size(conn: sqlite3.Connection) -> tuple[int, float]:

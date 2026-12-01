@@ -110,6 +110,28 @@ class TestIndexing:
         assert report.files_indexed == 3
         assert db.overview(conn)["embedding_dim"] == 64
 
+    def test_a_failed_rebuild_keeps_the_old_index(self, conn, notes, monkeypatch):
+        index(conn, notes)
+
+        def broken_chunker(*args, **kwargs):
+            raise StubNotImplementedError("chunker failed halfway")
+
+        monkeypatch.setattr("sift.indexer.chunk_directory", broken_chunker)
+        with pytest.raises(StubNotImplementedError):
+            index(conn, notes, embedder=HashingEmbedder(64), rebuild=True)
+        overview = db.overview(conn)
+        assert overview["files"] == 3 and overview["embedding_dim"] == 256
+
+    def test_bad_chunk_sizes_are_a_user_error_not_a_crash(self, notes):
+        pytest.importorskip("sift._rust_core")
+        from sift.chunking import chunk_directory
+
+        for max_chars, overlap in [(100, 200), (-5, 0)]:
+            with pytest.raises(SiftError, match="invalid chunk sizes"):
+                chunk_directory(
+                    notes, chunker="rust", extensions=["md"], max_chars=max_chars, overlap=overlap
+                )
+
     def test_every_run_is_recorded(self, conn, notes):
         index(conn, notes)
         index(conn, notes)

@@ -38,9 +38,11 @@ from sift.tokenizer import tokenize
 UI_DIR = Path(__file__).resolve().parent
 STATIC_DIR = UI_DIR / "static"
 PREVIEW_PATH = UI_DIR / "preview.json"
-# Relative to the working directory, like the default index (.sift/index.db):
-# run `sift ui` from the project root.
-BENCHMARK_RESULTS = Path("eval") / "results" / "latest.json"
+# Where eval/benchmark.py writes by default, wherever `sift ui` is started from.
+BENCHMARK_RESULTS = UI_DIR.parent.parent / "eval" / "results" / "latest.json"
+# Names a browser may use for this server. Anything else in the Host header is
+# refused, so a web page cannot reach the API through DNS rebinding.
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
 
 MAX_TOP_K = 50
 MAX_QUERY_CHARS = 500
@@ -122,6 +124,13 @@ class Inspector:
         self._embedder_key: tuple[str, str | None] | None = None
         self._stubs: JSON | None = None
         self._stubs_lock = threading.Lock()
+        # Display path -> file, for the files the preview's recorded hits name.
+        self._preview_files: dict[str, Path] = {
+            hit["file_path"]: Path(hit["file_path"])
+            for searches in self.preview["searches"].values()
+            for recorded in searches.values()
+            for hit in recorded["hits"]
+        }
 
     def stubs(self) -> JSON:
         """Which stubs are still unwritten, probed once and cached."""
@@ -131,12 +140,12 @@ class Inspector:
             return self._stubs
 
     def _connect(self) -> sqlite3.Connection | None:
-        """An open connection to a non-empty index, or ``None``."""
+        """A read-only connection to a non-empty index, or ``None``."""
         try:
-            conn = db.connect(self.db_path)
-        except SiftError:
+            conn = db.connect(self.db_path, read_only=True)
+        except (SiftError, sqlite3.Error):
             return None
-        if db.corpus_size(conn)[0] == 0:
+        if not db.has_chunks(conn):
             conn.close()
             return None
         return conn
@@ -193,7 +202,10 @@ class Inspector:
                 try:
                     with self._search_lock:
                         embedder = None if mode == "lexical" else self._embedder_for(conn)
-                        response = search(conn, query, embedder=embedder, mode=mode, top_k=top_k)
+                        # log=False: the connection is read-only, so the UI records nothing.
+                        response = search(
+                            conn, query, embedder=embedder, mode=mode, top_k=top_k, log=False
+                        )
                 except (NotImplementedError, StubNotImplementedError):
                     pass  # a ranking stub is still empty: fall back to preview below
                 else:
@@ -257,21 +269,21 @@ class Inspector:
 
     def document(self, path: str) -> JSON:
         """Full text of a file the index (or the preview) knows about; nothing else."""
-        allowed: dict[str, Path] = {}
-        for searches in self.preview["searches"].values():
-            for recorded in searches.values():
-                for hit in recorded["hits"]:
-                    allowed[hit["file_path"]] = Path(hit["file_path"])
-        conn = self._connect()
+        target: Path | None = None
         source = "preview"
-        if conn is not None:
+        conn = self._connect()
+        if conn is not None and path:
             try:
-                for (stored,) in conn.execute("SELECT path FROM files"):
-                    allowed[_display_path(stored)] = Path(stored)
-                    source = "live"
+                # Hits carry display paths (relative to the working directory when
+                # inside it); the index stores absolute ones. Map back, then look up
+                # exactly that row, and only accept it if it displays the same way.
+                stored = path if os.path.isabs(path) else os.path.abspath(path)
+                if _display_path(stored) == path and db.file_path_known(conn, stored):
+                    target, source = Path(stored), "live"
             finally:
                 conn.close()
-        target = allowed.get(path)
+        if target is None:
+            target = self._preview_files.get(path)
         if target is None:
             raise FileNotFoundError("not an indexed file")
         if target.stat().st_size > MAX_DOCUMENT_BYTES:
@@ -336,6 +348,7 @@ class Handler(BaseHTTPRequestHandler):
     """Serves the built UI and the read-only JSON API, ``no-store``, under a strict CSP."""
     server_version = f"sift-ui/{__version__}"
     inspector: Inspector  # bound by make_server
+    allowed_hosts: frozenset[str] | None = None  # bound by make_server; None accepts any
 
     def log_message(self, format: str, *args: object) -> None:  # noqa: A002
         if os.environ.get("SIFT_UI_LOG"):
@@ -367,6 +380,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         """Route ``/api/*`` to the inspector and everything else to the static UI."""
+        host = (self.headers.get("Host") or "").lower()
+        if host and self.allowed_hosts is not None and host not in self.allowed_hosts:
+            return self._error(HTTPStatus.FORBIDDEN, "unexpected Host header")
         url = urlparse(self.path)
         try:
             if url.path.startswith("/api/"):
@@ -441,6 +457,11 @@ def make_server(host: str, port: int, inspector: Inspector) -> ThreadingHTTPServ
     handler = type("BoundHandler", (Handler,), {"inspector": inspector})
     server = ThreadingHTTPServer((host, port), handler)
     server.daemon_threads = True
+    if host in ("127.0.0.1", "localhost", "::1"):
+        bound = server.server_address[1]
+        handler.allowed_hosts = frozenset(f"{name}:{bound}" for name in LOOPBACK_NAMES)
+    # Bound beyond loopback (--host): the caller chose to be reachable by other
+    # names, and `serve` warns about it, so any Host is accepted.
     return server
 
 
