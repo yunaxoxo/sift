@@ -34,9 +34,36 @@ The scaffolding is complete and green. Every core algorithm is a stub, written b
 
 Until the stubs are written, the UI answers from a bundled sample (`sift/ui/preview.json`) and says "Sample data".
 
-The reader UI is finished. It reads optional fields (provenance, match spans, stale notes, cascade status, source-file
-hits, collections, filters; ) and shows each one only when the server sends it, so every stub you
-finish makes something new appear.
+The reader UI is finished and frozen. It reads optional fields and shows each one only when the server sends it, so
+every stub you finish makes something new appear. Nothing is invented while a field is missing.
+
+### Feature ledger
+
+Everything the design asks for, split into what is built and what is yours to write. "Handbook only" means the
+guide does not specify it yet: write its contract in the guide before you code it.
+
+| Feature | UI (built, frozen) | Engine (yours) |
+|---|---|---|
+| Hybrid ranking, with rank movement said in words | done | `ranking.py` stubs, |
+| Where each ranker put a result, fusion lift, per-word BM25 share | done; shows when a hit has `provenance` | , including a `bm25_term_contributions` stub to add |
+| Highlighted matched word forms | done; shows when a hit has `match_spans` | E.2 |
+| Field filters `path:` `tag:` `heading:` `lang:` | done; the `?` sheet teaches them when `filters` is true | |
+| Collections | done; a choice appears for two or more `collections` | |
+| Stale-documentation notice | done; shows when a hit has `stale` | planned |
+| Adaptive cascade: words alone, or meaning too | done; shows when the response has `cascade` | planned |
+| Source-file hits (`.rs` `.py` `.ts` `.go`) | done; shows when a hit has `code` | planned |
+| Note beside the results on wide screens | done | none |
+| Benchmarks and stage timings | done | `ir_metrics.py` and `percentile` stubs, |
+| Walker and Markdown chunker | n/a | `walker.rs`, `chunker.rs`, |
+| Workspace store, incremental sync, file watcher | n/a | |
+| `sift q`, `sift rank`, `sift mcp`, Git scope | n/a | |
+| Zero-copy mmap binary index, int8 quantized vectors | n/a | planned |
+| `--budget N` MMR and Knapsack context packer | n/a | planned |
+| Git-blame and recency boosting | n/a | planned |
+| Rust scoring kernel (`scoring.rs`) | n/a | E.3 |
+| Compile the core to WASM for kuro | n/a | planned |
+
+Left out on purpose: split code-execution panels. The UI is read-only under a strict CSP.
 
 ## Quick start
 
