@@ -34,6 +34,10 @@ The scaffolding is complete and green. Every core algorithm is a stub, written b
 
 Until the stubs are written, the UI answers from a bundled sample (`sift/ui/preview.json`) and says "Sample data".
 
+The reader UI is finished. It reads optional fields (provenance, match spans, stale notes, cascade status, source-file
+hits, collections, filters; ) and shows each one only when the server sends it, so every stub you
+finish makes something new appear.
+
 ## Quick start
 
 ```bash
@@ -159,14 +163,17 @@ JetBrains Mono for measurements, all bundled, so the page makes no network reque
   is unusual, how it was found.
 - **Reader.** `Enter` opens the whole note with the matched passage set apart and your words highlighted. On a phone,
   `↑` `↓` beside "Result 2 of 5" step to the neighbouring results; Scores stays open as you step.
+- **Wide screens.** From 1400 px the note opens beside the results instead of over them; `↑` `↓` then move the note
+  along with the row.
 - **Keys.** `/` focuses the query, `↑` `↓` move through results, `Enter` opens one, `J` `K` step through matches,
   `Shift+J` `Shift+K` step through results, `Esc` leaves the box or closes the note (twice clears the search), and `?`
   opens the shortcuts.
 - **Benchmarks.** Recall@3, MRR, NDCG@5 and p50 / p95 latency per mode.
 - **Ready for the daily-driver backend.** A Collection choice when the server reports two or more,
   filter syntax (`path:`, `tag:`, `heading:`, `lang:`) in the `?` sheet once the server reports `filters`, where each
-  ranker put a result when hits carry `provenance` (the detail in the reader's Scores), and highlights for matched word forms when they carry `match_spans`. None appears until
-  the server sends it.
+  ranker put a result when hits carry `provenance` (the detail in the reader's Scores), and highlights for matched word forms when they carry `match_spans`. Two more
+  are read when sent: a note whose named code changed after it is marked "The code it names changed after this
+  note", and Timing says whether words alone answered or meaning was run too. A hit from a source file is titled by its symbol and read as numbered code. None appears until the server sends it.
 
 To change it: `cd web && npm run dev` (proxies `/api` to a running `sift ui`), then `npm run build`.
 
