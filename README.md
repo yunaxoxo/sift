@@ -21,7 +21,7 @@ also what lets the UI say, in a searcher's words, how each result was found.
 ## Status
 
 The scaffolding is complete and green. Every core algorithm is a stub, written by hand against the specification in
-[the specification], which opens with a phase-by-phase build curriculum.
+[the specification], which opens with a phase-by-phase build curriculum and a numbered **Build order**.
 
 | Phase | Stub | Specification |
 |---|---|---|
@@ -30,7 +30,7 @@ The scaffolding is complete and green. Every core algorithm is a stub, written b
 | 3 | `sift/ranking.py`: `cosine_similarity` | |
 | 4 | `sift/ranking.py`: `reciprocal_rank_fusion` | |
 | 5 | `eval/ir_metrics.py`, `sift/telemetry.py`: `percentile` | |
-| D.1 to D.7 | workspace sync, `sift q`, field filters, provenance; Git scope, `sift rank`, `sift mcp` (specified; no stubs yet) | |
+| D.1 to D.10 | workspace sync, `sift q`, field filters, provenance; Git scope, `sift rank`, `sift mcp`; context packer, stale notes, adaptive cascade (specified; no stubs yet) | |
 
 Until the stubs are written, the UI answers from a bundled sample (`sift/ui/preview.json`) and says "Sample data".
 
@@ -39,8 +39,8 @@ every stub you finish makes something new appear. Nothing is invented while a fi
 
 ### Feature ledger
 
-Everything the design asks for, split into what is built and what is yours to write. "Handbook only" means the
-guide does not specify it yet: write its contract in the guide before you code it.
+Everything the design asks for, split into what is built and what is yours to write. The order to build the
+engine in is the **Build order**.
 
 | Feature | UI (built, frozen) | Engine (yours) |
 |---|---|---|
@@ -49,21 +49,21 @@ guide does not specify it yet: write its contract in the guide before you code i
 | Highlighted matched word forms | done; shows when a hit has `match_spans` | E.2 |
 | Field filters `path:` `tag:` `heading:` `lang:` | done; the `?` sheet teaches them when `filters` is true | |
 | Collections | done; a choice appears for two or more `collections` | |
-| Stale-documentation notice | done; shows when a hit has `stale` | planned |
-| Adaptive cascade: words alone, or meaning too | done; shows when the response has `cascade` | planned |
-| Source-file hits (`.rs` `.py` `.ts` `.go`) | done; shows when a hit has `code` | planned |
+| Stale-documentation notice | done; shows when a hit has `stale` | |
+| Adaptive cascade: words alone, or meaning too | done; shows when the response has `cascade` | |
+| Source-file hits | done; shows when a hit has `code` | E.4 (optional) |
 | Note beside the results on wide screens | done | none |
 | Benchmarks and stage timings | done | `ir_metrics.py` and `percentile` stubs, |
 | Walker and Markdown chunker | n/a | `walker.rs`, `chunker.rs`, |
 | Workspace store, incremental sync, file watcher | n/a | |
 | `sift q`, `sift rank`, `sift mcp`, Git scope | n/a | |
-| Zero-copy mmap binary index, int8 quantized vectors | n/a | planned |
-| `--budget N` MMR and Knapsack context packer | n/a | planned |
-| Git-blame and recency boosting | n/a | planned |
+| `--budget N` context packer | n/a | |
 | Rust scoring kernel (`scoring.rs`) | n/a | E.3 |
-| Compile the core to WASM for kuro | n/a | planned |
 
-Left out on purpose: split code-execution panels. The UI is read-only under a strict CSP.
+Dropped from the original design, and why: split code-execution
+panels (the UI is read-only under a strict CSP); the mmap binary index (the store is SQLite, ); the WASM build for
+kuro (the engine is Python, PyO3 and SQLite); and git-blame and recency score boosting (it would break 's
+reconstruction rule and 's "a scope never changes a score"; Git scope in is the form that fits).
 
 ## Quick start
 
